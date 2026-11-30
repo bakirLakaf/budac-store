@@ -10,6 +10,7 @@ from sqlalchemy import func
 from models import db, Product, Category, Offer, OfferItem, OrderItem, Order, Review
 from services import homepage
 from services import ratelimit
+from services import review_guard
 
 # ⚠️ نفس دالة التقريب اللي يستعملها الشراء — باش الجدول والفاتورة
 #    ما يختلفوش أبدًا. مصدر واحد للقاعدة، ماشي زوج.
@@ -18,10 +19,10 @@ from services.shipping import round_up_to_100
 shop_bp = Blueprint("shop", __name__)
 
 
-# ⚠️ 9 منتجات فالصفحة = 3 صفوف × 3 أعمدة فالحاسوب، وصف واحد
-# منظّم فالهاتف. رقم يقسم على 3 مليح — بلاه الصف الأخير يبقى ناقصًا
-# ويبان الشبكة مكسورة.
-PRODUCTS_PER_PAGE = 9
+# ⚠️ 6 منتجات فالصفحة = 2 صفوف × 3 أعمدة فالحاسوب، و3 صفوف × 2 أعمدة
+# فالهاتف. 6 يقسم على 2 وعلى 3 مليح — فالشبكة تبقى كاملة فالحالتين
+# بلا صف أخير ناقص. (8 يقسم غير على 2، وفالحاسوب 3 أعمدة يخلي صف ناقص.)
+PRODUCTS_PER_PAGE = 6
 
 # ⚠️ فوق هاد العدد، بعث الكتالوج كامل للمتصفح يولّي مكلفًا (كل بطاقة
 # ~700 بايت HTML + صورة). 300 منتج ≈ 240 كيلوبايت HTML — مازال
@@ -361,6 +362,16 @@ def add_store_review():
     rating = request.form.get("rating", type=int)
     comment = (request.form.get("comment") or "").strip()
 
+    # ⚠️ فحص السبام قبل أي حفظ وقبل إشعار تيليغرام
+    verdict = review_guard.check_review(request.form, name, comment)
+    if verdict == "bot":
+        # رفض صامت: البوت يظن نجح، وما نحفظو والو
+        flash("شكرًا على رأيك! راح يبان بعد المراجعة.", "success")
+        return redirect(url_for("shop.store_reviews") + "#form")
+    if verdict == "link":
+        flash("ممنوع وضع روابط فالتقييم", "error")
+        return redirect(url_for("shop.store_reviews") + "#form")
+
     if not name or len(name) < 2:
         flash("اكتب اسمك", "error")
     elif not rating or not (1 <= rating <= 5):
@@ -401,6 +412,15 @@ def add_review(slug):
     name = (request.form.get("author_name") or "").strip()
     rating = request.form.get("rating", type=int)
     comment = (request.form.get("comment") or "").strip()
+
+    # ⚠️ فحص السبام قبل أي حفظ وقبل إشعار تيليغرام
+    verdict = review_guard.check_review(request.form, name, comment)
+    if verdict == "bot":
+        flash("شكرًا على تقييمك! راح يبان بعد المراجعة.", "success")
+        return redirect(url_for("shop.product_detail", slug=slug) + "#reviews")
+    if verdict == "link":
+        flash("ممنوع وضع روابط فالتقييم", "error")
+        return redirect(url_for("shop.product_detail", slug=slug) + "#reviews")
 
     if not name or len(name) < 2:
         flash("اكتب اسمك", "error")

@@ -88,6 +88,13 @@
               class="rv-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
+                {# ⚠️ Honeypot: حقل مخفي للبوتات. الإنسان ما يشوفوش. ما تمسحوش! #}
+                <div aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;">
+                    <label>لا تملأ هذا الحقل
+                        <input type="text" name="website" tabindex="-1" autocomplete="off">
+                    </label>
+                </div>
+
             <label class="rv-field">
                 <span>اسمك</span>
                 <input type="text" name="author_name" required
